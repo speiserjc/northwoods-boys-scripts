@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GEC Inventory Monitor
 // @namespace    gec-inventory-monitor
-// @version      2.25.0
+// @version      2.26.0
 // @updateURL    https://raw.githubusercontent.com/speiserjc/northwoods-boys-scripts/main/gec-inventory-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/speiserjc/northwoods-boys-scripts/main/gec-inventory-monitor.user.js
 // @description  Watches Great Eastern Cutlery listings across shops, sends phone alerts via ntfy, and keeps a history dashboard.
@@ -1198,7 +1198,52 @@
     icon.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><g id="bl"><path d="M15.2 14.9 L25 14.9 Q28.5 15.1 30.3 16 Q24 17.6 15.2 17.3 Z" fill="#d6dde0" stroke="#1d2b28" stroke-width="0.3"/><path d="M16.2 16.45 Q22 16.7 28.7 16" fill="none" stroke="#97a2a6" stroke-width="0.3"/><path d="M17.3 15.35 L18.7 15.35" fill="none" stroke="#7f898d" stroke-width="0.4" stroke-linecap="round"/></g><g id="k"><rect x="1.6" y="14.6" width="13.6" height="3" rx="1.5" fill="#2a2320" stroke="#0e0b0a" stroke-width="0.3"/><path d="M4 15.4 Q8 15.1 12 15.5" fill="none" stroke="#4a3f39" stroke-width="0.3"/><path d="M4 16.8 Q8 17.1 12 16.7" fill="none" stroke="#4a3f39" stroke-width="0.3"/><ellipse cx="8.2" cy="16.1" rx="0.9" ry="0.45" fill="#d9b85c"/><rect x="12.8" y="14.6" width="2.4" height="3" fill="#d9b85c" stroke="#0e0b0a" stroke-width="0.3"/><path d="M1.6 16.1 a1.5 1.5 0 0 1 1.5 -1.5 h0.9 v3 h-0.9 a1.5 1.5 0 0 1 -1.5 -1.5 Z" fill="#d9b85c" stroke="#0e0b0a" stroke-width="0.3"/><circle cx="14" cy="16.1" r="0.35" fill="#6b5420"/><circle cx="3.2" cy="16.1" r="0.35" fill="#6b5420"/><use href="#bl"/></g></defs><rect width="32" height="32" rx="7" fill="#b08d3c"/><use href="#k" transform="rotate(-45 16 16)"/><use href="#k" transform="translate(32 0) scale(-1 1) rotate(-45 16 16)"/></svg>');
     document.head.appendChild(icon);
     const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-    document.body.innerHTML = '<div id="app"></div>';
+    document.body.innerHTML = '<div id="app"></div><div id="nwb-watermark" aria-hidden="true"></div>';
+    // See-through photo over the whole dashboard; clicks pass straight through it.
+    // The photo is picked in Settings, shrunk on this device, and saved in this browser only.
+    function applyWatermark() {
+      const wm = GM_getValue('watermark', null), el = document.getElementById('nwb-watermark');
+      Object.assign(el.style, {
+        position: 'fixed', inset: '0', zIndex: '9999', pointerEvents: 'none',
+        backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat',
+        backgroundImage: wm && wm.img ? `url("${wm.img}")` : 'none',
+        opacity: String(wm && wm.opacity != null ? wm.opacity : 0.12),
+      });
+    }
+    applyWatermark();
+    function shrinkPhoto(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file), img = new Image();
+        img.onload = () => {
+          const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          resolve(c.toDataURL('image/jpeg', 0.7));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This browser can\'t open that photo. Try a JPG or PNG.')); };
+        img.src = url;
+      });
+    }
+    document.addEventListener('change', async e => {
+      if (e.target.id !== 's-wm' || !e.target.files || !e.target.files[0]) return;
+      const msg = document.getElementById('s-wm-msg');
+      try {
+        if (msg) msg.textContent = 'Converting…';
+        const img = await shrinkPhoto(e.target.files[0]);
+        const old = GM_getValue('watermark', null);
+        GM_setValue('watermark', { img, opacity: old && old.opacity != null ? old.opacity : 0.12 });
+        applyWatermark();
+        if (msg) msg.textContent = 'Watermark set ✓';
+      } catch (err) { if (msg) msg.textContent = err.message; }
+    });
+    document.addEventListener('input', e => {
+      if (e.target.id !== 's-wmop') return;
+      const wm = GM_getValue('watermark', null) || {};
+      wm.opacity = Number(e.target.value) / 100;
+      GM_setValue('watermark', wm); applyWatermark();
+    });
     const app = document.getElementById('app');
 
     function takeLock() {
@@ -1334,7 +1379,10 @@
           <label class="check"><input type="checkbox" id="s-miss" ${sv.notifyMissed !== false ? 'checked' : ''}> Alert me about new listings that sold out before the next check</label>
           <label>This device's role<select id="s-role">${['primary', 'backup1', 'backup2', 'backup3'].map(r => `<option value="${r}" ${sv.role === r ? 'selected' : ''}>${r === 'primary' ? 'Primary (alerts right away)' : 'Backup ' + r.slice(-1) + ' (steps in if primary misses)'}</option>`).join('')}</select></label>
           <label>Device name (shown in backup alerts)<input type="text" id="s-dev" value="${esc(sv.device)}" placeholder="e.g. Office desktop"></label>
+          <label>Watermark photo (stays on this device)<input type="file" id="s-wm" accept="image/*"><span id="s-wm-msg" class="muted">${(GM_getValue('watermark', null) || {}).img ? 'A photo is set.' : 'No photo set.'}</span></label>
+          <label>Watermark strength<input type="range" id="s-wmop" min="3" max="40" step="1" value="${Math.round(((GM_getValue('watermark', null) || {}).opacity ?? 0.12) * 100)}"></label>
         </div>
+        <p><button data-wmremove>Remove watermark</button></p>
         <button class="primary" data-save>Save settings</button> ${btn('test', 'Send test alert', 'data-test')} <button data-cancel>Cancel</button></section>` : '';
 
 
@@ -1447,6 +1495,7 @@
       }
       else if (d.settings !== undefined) { settingsOpen = !settingsOpen; draft = null; render(); }
       else if (d.cancel !== undefined) { settingsOpen = false; draft = null; render(); }
+      else if (d.wmremove !== undefined) { GM_setValue('watermark', null); applyWatermark(); const m = document.getElementById('s-wm-msg'); if (m) m.textContent = 'No photo set.'; }
       else if (d.save !== undefined) {
         GM_setValue('settings', readForm());
         settingsOpen = false; draft = null;
