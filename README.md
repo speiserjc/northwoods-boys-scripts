@@ -4,7 +4,7 @@ Tampermonkey scripts for watching and buying Great Eastern Cutlery knives.
 
 | Script | What it does | Install |
 | - | - | - |
-| GEC Inventory Monitor | Watches knife shops, eBay and BladeForums for new GEC listings, sends ntfy phone alerts, and runs the Northwoods Boys dashboard | [gec-inventory-monitor.user.js](https://raw.githubusercontent.com/speiserjc/northwoods-boys-scripts/main/gec-inventory-monitor.user.js) |
+| GEC Inventory Monitor | Watches knife shops (including GEC's own store), eBay and BladeForums for new GEC listings, sends ntfy phone alerts, and runs the Northwoods Boys dashboard | [gec-inventory-monitor.user.js](https://raw.githubusercontent.com/speiserjc/northwoods-boys-scripts/main/gec-inventory-monitor.user.js) |
 | Northwoods Boys - Buy Now | Adds Buy now buttons to store pages and moves through checkout | [nwb-buy-now.user.js](https://raw.githubusercontent.com/speiserjc/northwoods-boys-scripts/main/nwb-buy-now.user.js) |
 
 ## Installing

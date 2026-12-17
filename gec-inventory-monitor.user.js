@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GEC Inventory Monitor
 // @namespace    gec-inventory-monitor
-// @version      2.24.0
+// @version      2.25.0
 // @updateURL    https://raw.githubusercontent.com/speiserjc/northwoods-boys-scripts/main/gec-inventory-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/speiserjc/northwoods-boys-scripts/main/gec-inventory-monitor.user.js
 // @description  Watches Great Eastern Cutlery listings across shops, sends phone alerts via ntfy, and keeps a history dashboard.
@@ -29,6 +29,7 @@
 // @connect      northwestknifecompany.com
 // @connect      bladehq.com
 // @connect      oldetownecutlery.com
+// @connect      greateasterncutlery.com
 // @connect      newriverknifeworks.com
 // @connect      traditionalpocketknives.com
 // @connect      theknifeconnection.com
@@ -93,6 +94,8 @@
     { id: 'nwk',       name: 'Northwest Knife Co.',       mode: 'bigcommerce', bcCategory: 24, brand: 'Great Eastern Cutlery', url: 'https://northwestknifecompany.com/great-eastern-cutlery/?sort=newest' },
     { id: 'bladehq',   name: 'Blade HQ',                  mode: 'html',    bv: 2, purgeOnBv: true, cardSel: '.item-card', linkSel: 'a[href*="/item--"]', url: 'https://www.bladehq.com/cat--Great-Eastern-Cutlery--2250?sort=newest&per_page=100' },
     { id: 'oldetowne', name: 'Olde Towne Cutlery',        mode: 'woo',     url: 'https://oldetownecutlery.com/brand/great-eastern-cutlery/?orderby=date' },
+    // GEC's own factory store: everything there is GEC, so it's read by category, not by name.
+    { id: 'gecstore',  name: 'Great Eastern Cutlery (factory store)', mode: 'woo', url: 'https://www.greateasterncutlery.com/product-category/pocket-knives/' },
     { id: 'newriver',  name: 'New River Knife Works',     mode: 'html',    parser: 'blocks', url: 'https://www.newriverknifeworks.com/knives/greateasterncutlery.html' },
     { id: 'ebay-kincaid', name: 'Kincaid Brothers (eBay)', mode: 'ebay', everySec: 30, bv: 2, keywords: /\bGEC\b|great eastern|northfield|tidioute/i,
       url: 'https://www.ebay.com/sch/i.html?_dkr=1&iconV2Request=true&_blrs=recall_filtering&_ssn=wk1965&store_cat=0&store_name=kincaidbrotherstradecenter&_oac=1&_nkw=gec&_sop=10&_ipg=240',
@@ -506,8 +509,15 @@
     const origin = new URL(site.url).origin;
     const slug = normPath(new URL(site.url).pathname).split('/').filter(Boolean).pop();
     const api = origin + '/wp-json/wc/store/v1/products';
-    let query = null;
-    try {
+    let query = null, how = 'brand';
+    // A /product-category/<slug>/ page: read that category straight from the feed.
+    if (/\/product-category\//.test(new URL(site.url).pathname)) {
+      const cats = JSON.parse(await httpGet(api + '/categories?per_page=100'));
+      const c = Array.isArray(cats) && cats.find(x => x.slug === slug);
+      if (!c) throw new Error('Category not found in feed');
+      query = 'category=' + c.id; how = 'category';
+    }
+    if (!query) try {
       const brands = JSON.parse(await httpGet(api + '/brands?per_page=100'));
       const b = Array.isArray(brands) && brands.find(x => x.slug === slug);
       if (b) query = 'brand=' + b.id;
@@ -527,7 +537,7 @@
       }
       if (list.length < 100) break;
     }
-    return { items, complete: true, empty: items.length === 0, via: filterByName ? 'feed (name search)' : 'feed (brand)' };
+    return { items, complete: true, empty: items.length === 0, via: filterByName ? 'feed (name search)' : `feed (${how})` };
   }
   async function fetchWoo(site) {
     try { return await wooProducts(site); }
